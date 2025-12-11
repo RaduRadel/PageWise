@@ -66,3 +66,98 @@ Strategy is applied to searching and sorting the catalog. Readers may sort by ti
 ### 4) Observer (Behavioral)
 Observer enables automatic notifications for events such as "book returned" or "due date approaching". Instead of directly calling every dependent component, the system publishes events that interested subscribers listen to. This decouples producers from consumers and is simpler to extend than manually updating all components whenever an event occurs.  
 **Why it fits PageWise:** Readers receive timely updates automatically when relevant events occur, without tightly coupling components.
+---
+
+## Milestone 5: Message Queue Integration & CI/CD
+
+### Message Queue Architecture (RabbitMQ)
+
+PageWise uses **RabbitMQ** for asynchronous communication between the Borrowing Service and Catalog Service. When a book is borrowed or returned, an event is published to a message queue, and the Catalog Service consumes this event to update book availability.
+
+```
+┌─────────────────────┐     ┌─────────────────────┐     ┌─────────────────────┐
+│  Borrowing Service  │────▶│      RabbitMQ       │────▶│   Catalog Service   │
+│                     │     │                     │     │                     │
+│  - borrowBook()     │     │  Exchange:          │     │  - EventListener    │
+│  - returnBook()     │     │  pagewise.events    │     │  - applyDelta()     │
+│  - EventPublisher   │     │                     │     │                     │
+└─────────────────────┘     │  Queue:             │     └─────────────────────┘
+                            │  book.availability  │
+                            │  .queue             │
+                            └─────────────────────┘
+```
+
+#### Benefits Demonstrated:
+1. **Decoupling**: Services communicate via events, not direct HTTP calls
+2. **Fault Tolerance**: If Catalog Service is temporarily down, messages are queued
+3. **Scalability**: Multiple consumers can process events in parallel
+
+#### Event Format:
+```json
+{
+  "eventId": "uuid",
+  "eventType": "BORROWED | RETURNED",
+  "bookId": "BOOK001",
+  "userId": "USER001",
+  "borrowingRecordId": "BR001",
+  "quantityDelta": -1,
+  "occurredAt": "2025-12-11T10:00:00Z"
+}
+```
+
+### CI/CD Pipeline (GitHub Actions)
+
+The project includes a comprehensive CI/CD pipeline with 3 stages:
+
+| Stage | Description |
+|-------|-------------|
+| **Test** | Runs unit tests for all 3 services |
+| **Docker Build** | Builds Docker images for each service |
+| **Integration Test** | Starts full stack with Docker Compose and validates health endpoints |
+
+### Running the Project
+
+```bash
+# Start all services with Docker Compose
+docker compose up --build
+
+# Access services:
+# - Catalog Service:   http://localhost:8081/api/books
+# - User Service:      http://localhost:8082/api/users  
+# - Borrowing Service: http://localhost:8083/api/borrowings
+# - RabbitMQ Console:  http://localhost:15672 (pagewise/pagewise)
+```
+
+### Testing the Message Queue Flow
+
+```bash
+# 1. Check initial book availability
+curl http://localhost:8081/api/books
+
+# 2. Borrow a book (sends BORROWED event via RabbitMQ)
+curl -X POST http://localhost:8083/api/borrowings \
+  -H "Content-Type: application/json" \
+  -d '{"userId": "USER001", "bookId": "BOOK001"}'
+
+# 3. Verify availability decreased in catalog (processed from queue)
+curl http://localhost:8081/api/books/BOOK001
+```
+
+### Project Structure
+
+```
+PageWise/
+├── .github/workflows/ci.yml    # CI/CD Pipeline
+├── docker-compose.yml          # Orchestration with RabbitMQ
+├── catalog-service/
+│   └── src/main/java/.../messaging/
+│       ├── AvailabilityEvent.java
+│       ├── AvailabilityEventListener.java  # Consumer
+│       └── QueueConfig.java
+├── borrowing-service/
+│   └── src/main/java/.../messaging/
+│       ├── AvailabilityEvent.java
+│       ├── AvailabilityEventPublisher.java # Producer
+│       └── QueueConfig.java
+└── user-service/
+```

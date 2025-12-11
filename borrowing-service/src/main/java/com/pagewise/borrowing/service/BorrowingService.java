@@ -3,8 +3,11 @@ package com.pagewise.borrowing.service;
 import com.pagewise.borrowing.client.CatalogServiceClient;
 import com.pagewise.borrowing.client.UserServiceClient;
 import com.pagewise.borrowing.dto.BookDTO;
+import com.pagewise.borrowing.messaging.AvailabilityEventPublisher;
 import com.pagewise.borrowing.model.BorrowingRecord;
 import com.pagewise.borrowing.repository.BorrowingRecordRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +17,8 @@ import java.util.List;
 @Service
 public class BorrowingService {
     
+    private static final Logger logger = LoggerFactory.getLogger(BorrowingService.class);
+    
     @Autowired
     private BorrowingRecordRepository borrowingRecordRepository;
     
@@ -22,6 +27,9 @@ public class BorrowingService {
     
     @Autowired
     private UserServiceClient userServiceClient;
+    
+    @Autowired
+    private AvailabilityEventPublisher availabilityEventPublisher;
     
     private static final int BORROWING_PERIOD_DAYS = 14;
     
@@ -63,7 +71,10 @@ public class BorrowingService {
         
         BorrowingRecord saved = borrowingRecordRepository.save(record);
         
-        catalogServiceClient.updateBookAvailability(bookId, book.getAvailableCopies() - 1);
+        // Publish event for async availability update via RabbitMQ
+        availabilityEventPublisher.publishBorrowedEvent(bookId, userId, saved.getId());
+        logger.info("Borrowed book {} for user {}. Event dispatched for async availability update.",
+                bookId, userId);
         
         return saved;
     }
@@ -79,13 +90,11 @@ public class BorrowingService {
         record.markAsReturned();
         BorrowingRecord saved = borrowingRecordRepository.save(record);
         
-        BookDTO book = catalogServiceClient.getBook(record.getBookId());
-        if (book != null) {
-            catalogServiceClient.updateBookAvailability(
-                record.getBookId(), 
-                book.getAvailableCopies() + 1
-            );
-        }
+        // Publish event for async availability update via RabbitMQ
+        availabilityEventPublisher.publishReturnedEvent(
+                record.getBookId(), record.getUserId(), saved.getId());
+        logger.info("Returned book {} for user {}. Event dispatched for async availability update.",
+                record.getBookId(), record.getUserId());
         
         return saved;
     }

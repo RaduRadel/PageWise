@@ -1,6 +1,22 @@
-version: '3.8'
-
 services:
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=pagewise
+      - RABBITMQ_DEFAULT_PASS=pagewise
+    networks:
+      - pagewise-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   catalog-service:
     build: ./catalog-service
     container_name: catalog-service
@@ -8,6 +24,13 @@ services:
       - "8081:8081"
     environment:
       - SPRING_PROFILES_ACTIVE=docker
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=pagewise
+      - RABBITMQ_PASSWORD=pagewise
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     networks:
       - pagewise-network
     healthcheck:
@@ -42,7 +65,13 @@ services:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVICES_CATALOG_URL=http://catalog-service:8081
       - SERVICES_USER_URL=http://user-service:8082
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=pagewise
+      - RABBITMQ_PASSWORD=pagewise
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       catalog-service:
         condition: service_healthy
       user-service:

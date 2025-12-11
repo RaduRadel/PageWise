@@ -2,6 +2,8 @@ package com.pagewise.catalog.service;
 
 import com.pagewise.catalog.model.Book;
 import com.pagewise.catalog.repository.BookRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -11,6 +13,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class CatalogService {
+    
+    private static final Logger logger = LoggerFactory.getLogger(CatalogService.class);
     
     @Autowired
     private BookRepository bookRepository;
@@ -86,6 +90,25 @@ public class CatalogService {
         if (book != null) {
             book.setAvailableCopies(availableCopies);
             bookRepository.save(book);
+        }
+    }
+    
+    /**
+     * Apply a delta to the book's available copies (used by message queue consumer).
+     * @param bookId The book ID
+     * @param delta The change in copies (-1 for borrow, +1 for return)
+     */
+    public void applyAvailabilityDelta(String bookId, int delta) {
+        Book book = getBookById(bookId);
+        if (book != null) {
+            int newAvailable = book.getAvailableCopies() + delta;
+            newAvailable = Math.max(0, Math.min(newAvailable, book.getTotalCopies()));
+            book.setAvailableCopies(newAvailable);
+            bookRepository.save(book);
+            logger.info("Adjusted availability for book {} by {}. New availableCopies={}",
+                    bookId, delta, newAvailable);
+        } else {
+            logger.warn("Book not found for availability update: {}", bookId);
         }
     }
 }
