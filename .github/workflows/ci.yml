@@ -119,13 +119,13 @@ jobs:
       - name: Verify API Endpoints
         run: |
           echo "Testing Catalog Service API..."
-          curl -f http://localhost:8081/api/books
+          curl -f http://localhost:8081/api/catalog/books
           
           echo "Testing User Service API..."
           curl -f http://localhost:8082/api/users
           
           echo "Testing Borrowing Service API..."
-          curl -f http://localhost:8083/api/borrowings
+          curl -f http://localhost:8083/api/borrowing/records
 
       - name: Print Docker logs on failure
         if: failure()

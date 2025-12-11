@@ -122,9 +122,9 @@ The project includes a comprehensive CI/CD pipeline with 3 stages:
 docker compose up --build
 
 # Access services:
-# - Catalog Service:   http://localhost:8081/api/books
+# - Catalog Service:   http://localhost:8081/api/catalog/books
 # - User Service:      http://localhost:8082/api/users  
-# - Borrowing Service: http://localhost:8083/api/borrowings
+# - Borrowing Service: http://localhost:8083/api/borrowing/records
 # - RabbitMQ Console:  http://localhost:15672 (pagewise/pagewise)
 ```
 
@@ -132,15 +132,15 @@ docker compose up --build
 
 ```bash
 # 1. Check initial book availability
-curl http://localhost:8081/api/books
+curl http://localhost:8081/api/catalog/books
 
 # 2. Borrow a book (sends BORROWED event via RabbitMQ)
-curl -X POST http://localhost:8083/api/borrowings \
+curl -X POST http://localhost:8083/api/borrowing/borrow \
   -H "Content-Type: application/json" \
   -d '{"userId": "USER001", "bookId": "BOOK001"}'
 
 # 3. Verify availability decreased in catalog (processed from queue)
-curl http://localhost:8081/api/books/BOOK001
+curl http://localhost:8081/api/catalog/books/BOOK001
 ```
 
 ### Project Structure
