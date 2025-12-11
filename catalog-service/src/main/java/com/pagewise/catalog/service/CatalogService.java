@@ -93,11 +93,9 @@ public class CatalogService {
         }
     }
     
-    /**
-     * Apply a delta to the book's available copies (used by message queue consumer).
-     * @param bookId The book ID
-     * @param delta The change in copies (-1 for borrow, +1 for return)
-     */
+    // Apply a delta to the book's available copies (used by message queue consumer).
+    // @param bookId The book ID
+    // @param delta The change in copies (-1 for borrow, +1 for return)
     public void applyAvailabilityDelta(String bookId, int delta) {
         Book book = getBookById(bookId);
         if (book != null) {

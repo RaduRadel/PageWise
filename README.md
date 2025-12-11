@@ -52,7 +52,7 @@ The system uses Factory Method to centralize how `Book` and `User` objects are c
 ---
 
 ### 2) Singleton (Creational)
-The `Database` is implemented as a Singleton to ensure there is one—and only one—central store of all library data, including books, users, and borrowings. Any component that needs to access or update the catalog, borrowing records, or user registry calls `Database.getInstance()` to work with this shared resource. This prevents inconsistencies, because all changes are always reflected system-wide, and components do not need to manually coordinate shared objects or manage references.  
+The `Database` is implemented as a Singleton to ensure there is one, and only one, central store of all library data, including books, users, and borrowings. Any component that needs to access or update the catalog, borrowing records, or user registry calls `Database.getInstance()` to work with this shared resource. This prevents inconsistencies, because all changes are always reflected system-wide, and components do not need to manually coordinate shared objects or manage references.  
 **Why it fits PageWise:** The database must remain fully consistent and accessible to all users and system modules, ensuring that everyone sees the same up-to-date information at all times.
 
 ---
@@ -68,96 +68,45 @@ Observer enables automatic notifications for events such as "book returned" or "
 **Why it fits PageWise:** Readers receive timely updates automatically when relevant events occur, without tightly coupling components.
 ---
 
-## Milestone 5: Message Queue Integration & CI/CD
+## Milestone 5: Message Queue & CI/CD
 
-### Message Queue Architecture (RabbitMQ)
+### What We Implemented
 
-PageWise uses **RabbitMQ** for asynchronous communication between the Borrowing Service and Catalog Service. When a book is borrowed or returned, an event is published to a message queue, and the Catalog Service consumes this event to update book availability.
+For this milestone, we added two main features: a message queue system using RabbitMQ, and an automated CI/CD pipeline using GitHub Actions.
 
-```
-┌─────────────────────┐     ┌─────────────────────┐     ┌─────────────────────┐
-│  Borrowing Service  │────▶│      RabbitMQ       │────▶│   Catalog Service   │
-│                     │     │                     │     │                     │
-│  - borrowBook()     │     │  Exchange:          │     │  - EventListener    │
-│  - returnBook()     │     │  pagewise.events    │     │  - applyDelta()     │
-│  - EventPublisher   │     │                     │     │                     │
-└─────────────────────┘     │  Queue:             │     └─────────────────────┘
-                            │  book.availability  │
-                            │  .queue             │
-                            └─────────────────────┘
-```
+### Message Queue with RabbitMQ
 
-#### Benefits Demonstrated:
-1. **Decoupling**: Services communicate via events, not direct HTTP calls
-2. **Fault Tolerance**: If Catalog Service is temporarily down, messages are queued
-3. **Scalability**: Multiple consumers can process events in parallel
+Previously, when a user borrowed or returned a book, the Borrowing Service would directly call the Catalog Service via REST to update the book's availability. This worked, but it meant the services were tightly coupled - if the Catalog Service was slow or temporarily unavailable, the borrowing operation would fail.
 
-#### Event Format:
-```json
-{
-  "eventId": "uuid",
-  "eventType": "BORROWED | RETURNED",
-  "bookId": "BOOK001",
-  "userId": "USER001",
-  "borrowingRecordId": "BR001",
-  "quantityDelta": -1,
-  "occurredAt": "2025-12-11T10:00:00Z"
-}
-```
+We replaced this with asynchronous messaging using RabbitMQ. Now, when someone borrows a book:
+1. The Borrowing Service saves the borrowing record
+2. It publishes an event to RabbitMQ (instead of calling Catalog directly)
+3. The Catalog Service listens to the queue and updates availability when it receives the event
 
-### CI/CD Pipeline (GitHub Actions)
+This approach has several advantages:
+- The services are decoupled - they don't need to know about each other directly
+- If Catalog Service is temporarily down, messages wait in the queue and get processed when it comes back
+- The borrowing operation completes faster since we don't wait for the availability update
 
-The project includes a comprehensive CI/CD pipeline with 3 stages:
+The event contains information like the book ID, user ID, and whether it was a borrow (-1 copy) or return (+1 copy).
 
-| Stage | Description |
-|-------|-------------|
-| **Test** | Runs unit tests for all 3 services |
-| **Docker Build** | Builds Docker images for each service |
-| **Integration Test** | Starts full stack with Docker Compose and validates health endpoints |
+### CI/CD Pipeline
 
-### Running the Project
+We also set up a GitHub Actions workflow that runs automatically whenever we push code. It has three stages:
+1. **Test** - runs all unit tests for the three services
+2. **Build** - compiles the code and builds Docker images
+3. **Integration Test** - starts up the full system with Docker Compose and checks that all services respond correctly
+
+This helps catch bugs early and ensures that broken code doesn't get merged.
+
+### How to Run
 
 ```bash
-# Start all services with Docker Compose
+# Start everything with Docker Compose
 docker compose up --build
-
-# Access services:
-# - Catalog Service:   http://localhost:8081/api/catalog/books
-# - User Service:      http://localhost:8082/api/users  
-# - Borrowing Service: http://localhost:8083/api/borrowing/records
-# - RabbitMQ Console:  http://localhost:15672 (pagewise/pagewise)
 ```
-
-### Testing the Message Queue Flow
-
-```bash
-# 1. Check initial book availability
-curl http://localhost:8081/api/catalog/books
-
-# 2. Borrow a book (sends BORROWED event via RabbitMQ)
-curl -X POST http://localhost:8083/api/borrowing/borrow \
-  -H "Content-Type: application/json" \
-  -d '{"userId": "USER001", "bookId": "BOOK001"}'
-
-# 3. Verify availability decreased in catalog (processed from queue)
-curl http://localhost:8081/api/catalog/books/BOOK001
-```
-
-### Project Structure
-
-```
-PageWise/
-├── .github/workflows/ci.yml    # CI/CD Pipeline
-├── docker-compose.yml          # Orchestration with RabbitMQ
-├── catalog-service/
-│   └── src/main/java/.../messaging/
-│       ├── AvailabilityEvent.java
-│       ├── AvailabilityEventListener.java  # Consumer
-│       └── QueueConfig.java
-├── borrowing-service/
-│   └── src/main/java/.../messaging/
-│       ├── AvailabilityEvent.java
-│       ├── AvailabilityEventPublisher.java # Producer
-│       └── QueueConfig.java
-└── user-service/
-```
+Services will be available at:
+- Catalog: http://localhost:8081/api/catalog/books
+- Users: http://localhost:8082/api/users
+- Borrowing: http://localhost:8083/api/borrowing/records
+- RabbitMQ: http://localhost:15672 (login: pagewise / pagewise)
